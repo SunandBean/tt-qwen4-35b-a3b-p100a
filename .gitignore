@@ -1,0 +1,8 @@
+.venv/
+.venv-gpu/
+logs/
+__pycache__/
+*.bin
+*.tensorbin
+*.safetensors
+generated/

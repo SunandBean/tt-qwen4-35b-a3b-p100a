@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tt-qwen4"
+version = "0.1.0"
+description = "Qwen4-35B-A3B on one Tenstorrent Blackhole p100a, with an OpenAI- and Anthropic-compatible server"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+# ttnn (tt-metal 58648d4), torch and numpy come from the tt-metal environment; ttnn is not on PyPI.
+dependencies = ["safetensors", "huggingface_hub", "numpy", "tiktoken"]
+
+[project.scripts]
+tt-qwen4-server = "tt_qwen4.server:main"
+
+[tool.setuptools.packages.find]
+include = ["tt_qwen4*", "ref*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.cpp", "*.hpp", "*.h", "*.txt"]

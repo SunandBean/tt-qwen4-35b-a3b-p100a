@@ -1,0 +1,57 @@
+tt-qwen4-35b-a3b-p100a
+Copyright 2026 Sunbin Kim
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE). It is a single-card Tenstorrent
+Blackhole p100a port of Qwen4-35B-A3B. It combines original code with code and formulas derived from the
+third-party projects listed below.
+
+----------------------------------------------------------------------------------------------------------------------
+Model weights
+----------------------------------------------------------------------------------------------------------------------
+
+* Qwen4-35B-A3B, Copyright (c) 2026 the Qwen team (Alibaba Cloud), Apache License 2.0.
+  https://huggingface.co/Qwen/Qwen4-35B-A3B
+  The code repository does not contain the weights. By default the server downloads the converted weights below
+  from the weights repository; with Q4_WEIGHTS_SOURCE=local it downloads the BF16 checkpoint at revision
+  849378c8db0d4537b7c6731738147378729d8920 from the Hugging Face Hub and converts it locally (tools/convert.py).
+
+* Converted weights (the `weights/` directory of https://huggingface.co/sunandbean/qwen4-35b-a3b-p100a-weights). These
+  files are derived from the BF16 weights of Qwen/Qwen4-35B-A3B at revision 849378c8db0d4537b7c6731738147378729d8920
+  by tools/convert.py (included): the routed and shared experts converted to a15k64 (integers -7..7 stored as
+  Tenstorrent bfloat4_b, with a bfloat8_b scale and offset per 64 inputs of each output column), the other
+  projections, the LM head and the MTP layer to bfloat8_b, norms / router / convolution / embedding kept in BF16, and
+  the n-gram embedding table quantized to int4 (int8 optional) with one fp16 scale per row. They are modified versions
+  of the Qwen weights and are distributed under the same Apache License 2.0. tt_qwen4/weights_sha256.txt lists their
+  SHA-256 checksums. config.json, tiktoken.model and tokenizer_config.json are copied unchanged.
+
+----------------------------------------------------------------------------------------------------------------------
+Code
+----------------------------------------------------------------------------------------------------------------------
+
+* tt_qwen4/third_party/encoding_qwen4.py is Qwen's chat encoder, copied unchanged from the Qwen/Qwen4-35B-A3B
+  repository (revision above), Apache License 2.0.
+
+* tt-qwen3.6-35b-a3b-p100a and tt-qwen3.8-flash-next-p100a (Apache License 2.0, same author): the MoE, gated delta
+  net, KV-writer and routing kernels, the traced multi-row pass design, MTP speculative decoding, the prefix cache,
+  time slicing and the HTTP / chat layer come from the Qwen3.6 port; the hyper-connection kernel, the n-gram
+  embedding on the host and the sparse-attention indexer follow the Qwen3.8-Flash-Next port.
+
+* sjettTT/tt-qwen-3.8-flash-next (Apache License 2.0), commit 79472f41. A ttnn port of Qwen3.8-Flash-Next. Its CPU
+  oracle and ttnn op sequences were the recipe for the gated-delta-net, gated attention, MoE and MTP device code
+  the two ports above grew from.
+
+* Lottolabs Qwen3.6-35B-A3B runtime sources (Apache License 2.0). The fixed-point exp table and polynomial of the
+  on-card routing kernels (tt_qwen4/kernels/route.cpp, route_rows.cpp) follow its routing_math.hpp /
+  topk_routing.cpp.
+
+* tt-metal / ttnn (Apache License 2.0), Copyright Tenstorrent AI ULC, commit
+  58648d44443223041148125843ca7c7d4780463e (tag v0.80.0-dev20260921). This project is a client of ttnn; its device
+  kernels are written against the tt-metal kernel API. The container image built from tt-model.yaml contains a
+  build of tt-metal at that commit and tt-metal's models/common and
+  models/experimental/gated_attention_gated_deltanet directories (the latter's delta-rule ops are imported), with
+  tt-metal's own LICENSE and NOTICE.
+
+* The float32 reference (ref/) was checked against the qwen4_moe model of Hugging Face transformers 5.26.0
+  (Apache License 2.0); no transformers code is included.
+
+No code from ggml, llama.cpp or Strata is included.

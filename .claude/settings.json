@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": ["Bash", "Read", "Edit", "Write", "WebFetch", "WebSearch", "Glob", "Grep"],
+    "deny": [
+      "Bash(sudo:*)", "Bash(git push:*)", "Bash(git remote add:*)", "Bash(gh:*)", "Bash(hf upload:*)", "Bash(huggingface-cli upload:*)",
+      "Bash(tt-model push:*)", "Bash(tt-model publish:*)",
+      "Bash(systemctl:*)", "Bash(kill:*)", "Bash(pkill:*)", "Bash(killall:*)",
+      "Bash(tt-flash:*)", "Bash(reboot:*)", "Bash(shutdown:*)", "Bash(docker rm:*)", "Bash(docker stop:*)", "Bash(rm -rf:*)"
+    ]
+  }
+}

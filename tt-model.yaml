@@ -1,0 +1,137 @@
+schema: "5.1"
+repo: sunandbean/qwen4-35b-a3b-p100a
+name: qwen4-35b-a3b-p100a
+# Weights: the converted files in weights/ of the weights repo sunandbean/qwen4-35b-a3b-p100a-weights (tools/convert.py
+# run on Qwen/Qwen4-35B-A3B @ 849378c8:
+# a15k64 experts (BFP4 integers + BFP8 scale/offset per 64 inputs), BFP8 dense, int4 n-gram table; 3,175 files,
+# ~34 GB), checked against tt_qwen4/weights_sha256.txt
+# on the first start (Q4_WEIGHTS_SOURCE=hf below). The `convert` profile (Q4_WEIGHTS_SOURCE=local) downloads the BF16 original
+# (~114 GB) inside the container and converts it (~16 min on the CPU); the result is byte-identical.
+weights:
+  repo: sunandbean/qwen4-35b-a3b-p100a-weights
+  revision: 2edeafab41a996f3a3764316a5b112e48d5dd2f6           # = tt_qwen4/wsource.py WEIGHTS_REVISION
+  allow_patterns:
+    - "weights/*"
+    - "LICENSE"
+    - "NOTICE"
+    - "README.md"
+kind: http-server
+arch: blackhole
+
+image:
+  registry: hf
+
+source:
+  # 58648d4 = tag v0.80.0-dev20260921, the tt-metal every measurement on the model card was taken on
+  tt_metal: {repo: https://github.com/tenstorrent/tt-metal, ref: 58648d44443223041148125843ca7c7d4780463e}
+  code:
+    # tt-model needs at least one path from the tt-metal tree; models/common is what the other p100a ports ship.
+    # The server does not import it.
+    - models/common
+    # tt_qwen4/model.py imports its delta-rule ops (ttnn_delta_rule_ops)
+    - models/experimental/gated_attention_gated_deltanet
+  extra_code:
+    # ref/ is imported at run time (PLE state, weight names); tools/convert.py runs on the first start (local)
+    - root: {repo: https://github.com/SunandBean/tt-qwen4-35b-a3b-p100a, ref: v0.1.0}
+      paths: [tt_qwen4, ref, tools]
+  ubuntu: "22.04"
+  python: "3.12"
+
+runtime:
+  command: [python, -m, tt_qwen4.server, --host, "{host}", --port, "{port}"]
+  ready_line: '"event": "ready"'
+  packages:
+    - safetensors
+    - huggingface_hub
+    - tiktoken              # the tokenizer (tiktoken.model of the checkpoint)
+
+serve:
+  port: 8000
+  hardware: p100a
+  mesh_device: P100
+  env:
+    ARCH_NAME: blackhole
+    # where the converted weights come from (tt_qwen4/wsource.py): hf (default: weights/ of the -weights repo at the revision
+    # pinned under `weights:`, sha256-checked against tt_qwen4/weights_sha256.txt) | local (download the BF16
+    # original Qwen/Qwen4-35B-A3B @ 849378c8 in the container and convert it on the first start) | dir (Q4_WEIGHTS =
+    # a converted directory)
+    Q4_WEIGHTS_SOURCE: hf
+    # n-gram embedding table on the host: int4 (10.6 GB, default) | int8 (20.8 GB)
+    Q4_NGRAM: int4
+
+serve_profiles:
+  - name: default
+    description: 32k context, up to 2 requests at once (time slicing), MTP speculative decoding, prefix cache (one slot).
+  # long-context work: needles found at 48k / 64k / 125k tokens with --ctx 131072; 163,840 does not fit
+  - name: long
+    description: 131,072-token context, one request at a time.
+    args: [--ctx, "131072", --prefix-slots, "1", --max-concurrent, "1"]
+  # weights option (a): convert locally instead of downloading weights/ (use with `tt-model serve --no-weights`)
+  - name: convert
+    description: as default, but the first start downloads the BF16 original (~114 GB) and converts it on the CPU (~16 min) instead of downloading the converted weights; byte-identical result.
+    env:
+      Q4_WEIGHTS_SOURCE: local
+default_profile: default
+
+verify:
+  # import EVERY module (several are imported lazily at start-up or only on the first start, so a missing dependency
+  # would otherwise only show on a consumer's first boot)
+  - "import tt_qwen4.server, tt_qwen4.api, tt_qwen4.chat, tt_qwen4.tok, tt_qwen4.engine, tt_qwen4.sessions, tt_qwen4.prefix"
+  - "import tt_qwen4.fast, tt_qwen4.model, tt_qwen4.spec, tt_qwen4.kgdn, tt_qwen4.khc, tt_qwen4.kkv, tt_qwen4.kmoe, tt_qwen4.layout"
+  - "import tt_qwen4.weights, tt_qwen4.wsource, tt_qwen4.ngram, tt_qwen4.kpage, tt_qwen4.wallclock, tt_qwen4.third_party.encoding_qwen4, ref.model, ref.weights"
+  # the pinned revision, the checksum list, and tools/convert.py where the local source runs it
+  - "import tt_qwen4.wsource as w; assert w.QWEN_REVISION.startswith('849378c8') and len(w.checksums()) == 3174 and w.EXPERT_FORMAT == 'a15k64' and w.WEIGHTS_REPO.endswith('-p100a-weights') and (w.ROOT / 'tools' / 'convert.py').exists()"
+  - "import models.experimental.gated_attention_gated_deltanet.tt.ttnn_delta_rule_ops"
+  - "import safetensors, huggingface_hub, tiktoken, numpy, torch, ttnn"
+
+card:
+  description: >
+    Qwen4-35B-A3B (35B total / 3B active MoE, 256 experts, gated delta net + Qwen Sparse Attention, 4-branch
+    hyper-connections, a 20B-parameter n-gram embedding, MTP layer) on one Tenstorrent Blackhole p100a card, with an
+    OpenAI- and Anthropic-compatible API (chat completions, completions, responses, messages, tool calls, streaming,
+    reasoning effort). Transformer weights on the card (a15k64 experts: 4-bit integers with a scale and offset per 64 inputs; BFP8 dense; 20.95 GiB); the n-gram table
+    memory-mapped on the host (int4, 10.6 GB).
+  quickstart: |
+    ### Requests
+
+    The server is OpenAI- and Anthropic-compatible; the model id is `qwen4-35b-a3b-p100a`.
+
+    ```bash
+    curl -s localhost:20000/v1/chat/completions -H 'Content-Type: application/json' \
+      -d '{"model":"qwen4-35b-a3b-p100a","messages":[{"role":"user","content":"Hello!"}],"max_tokens":200}'
+    curl -s localhost:20000/v1/messages -H 'Content-Type: application/json' -H 'anthropic-version: 2023-06-01' \
+      -d '{"model":"qwen4-35b-a3b-p100a","max_tokens":200,"messages":[{"role":"user","content":"Hello!"}]}'
+    ```
+
+    `tt-model pull --with-weights` downloads the converted weights (`weights/` of
+    [sunandbean/qwen4-35b-a3b-p100a-weights](https://huggingface.co/sunandbean/qwen4-35b-a3b-p100a-weights), ~34 GB); the first
+    start checks them against the shipped sha256 list and compiles kernels (`tt-model logs -f` shows the progress).
+    Later starts take about 40 s. To convert the Qwen BF16 original yourself instead (~114 GB download, ~16 min on
+    the CPU, byte-identical result), serve with `--profile convert --no-weights`.
+  architecture: Qwen4-35B-A3B MoE (GDN + QSA, 256 experts top-8 + shared, hyper-connections, n-gram embedding, MTP), text only
+  status: "community port; tested end to end on one p100a with tt-model serve and from fresh caches (OpenAI + Anthropic requests)"
+  performance: |
+    Measured 2026-12-08 on one idle p100a through the HTTP server, greedy, MTP speculative decoding with up to 3
+    drafts (adaptive), short prompts.
+
+    | | chat | code | doc |
+    |---|---:|---:|---:|
+    | decode, one user (tok/s) | 37.4 | 47.5 | 39.3 |
+    | MTP draft acceptance | 0.40 | 0.62 | 0.42 |
+    | decode without MTP (tok/s) | 30.3 | 30.2 | 30.3 |
+
+    First token 115-200 ms. Prompt reading (23-row passes): ~320 tok/s at 2k, 252 at 8k, 211 at 32k, 187 at 64k,
+    161 at 125k.
+
+    Quality, teacher-forced on 761 positions against a float32 run of the original BF16 Qwen4-35B-A3B:
+    **KL 0.0446, top-1 agreement 0.930**. GSM8K, first 50, max 2,048 tokens, thinking off: **49/50**.
+  limitations: |
+    - One p100a only (mesh 1x1). Text only; the vision encoder is not ported.
+    - The converted weights take ~34 GB of disk (~148 GB with the `convert` profile, which keeps the BF16 original).
+    - Prompt reading slows past 2,051 tokens (sparse attention): 211 tok/s at 32k, 161 tok/s at 125k.
+    - Context and users share card memory: 32k with 2 users at once and one prefix slot (default), or 131k with one
+      user (profile `long`).
+    - The n-gram table (10.6 GB) is read through the host page cache.
+    - `tt-model serve` refuses while another container holds `/dev/tenstorrent` (tt-model's busy-chip check).
+    - Greedy output can differ at a near-tie token between prompt-reading paths (23-row passes, 4-row passes, prefix
+      cache).
