@@ -79,3 +79,5 @@ ttnn, the card itself is not used), or `python -m tt_qwen4.wsource` to run the `
 Apache-2.0 (`LICENSE`, `NOTICE`). Third-party code and its licences: `THIRD-PARTY.md`. The Qwen4-35B-A3B weights
 (Apache-2.0) are not part of this repository: the converted weights are in [sunandbean/qwen4-35b-a3b-p100a-weights](https://huggingface.co/sunandbean/qwen4-35b-a3b-p100a-weights), or
 `local` converts the original from its publisher.
+
+**How this was built:** This port was written and validated by AI coding agents (Claude Code). I directed the work and reviewed the results as an end user, not as a kernel engineer. Validation steps and measurements are in PORTING_NOTES.md and the blog series: https://sunbin.kim/series/
