@@ -12,8 +12,6 @@ tags:
 pipeline_tag: text-generation
 license: apache-2.0
 license_link: https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/LICENSE
-base_model:
-- sunandbean/qwen4-35b-a3b-p100a-weights
 ---
 
 # qwen4-35b-a3b-p100a
